@@ -9,4 +9,3 @@ websockets>=14.0
 numpy>=1.26
 sentence-transformers>=3.0
 tomli>=2.0 ; python_version < "3.11"
-pytest>=8.0

@@ -1,5 +1,6 @@
-$py  = "C:\Users\moze1\zero\.venv\Scripts\pythonw.exe"
-$dir = "C:\Users\moze1\zero"
+# Repo location: $env:ZERO_DIR if set, else %USERPROFILE%\zero (the original layout).
+$dir = if ($env:ZERO_DIR) { $env:ZERO_DIR } else { Join-Path $env:USERPROFILE "zero" }
+$py  = Join-Path $dir ".venv\Scripts\pythonw.exe"
 $a = New-ScheduledTaskAction -Execute $py -Argument "-m zero" -WorkingDirectory $dir
 $user = "$env:COMPUTERNAME\$env:USERNAME"   # fully-qualified; bare name fails task-XML validation
 $t = New-ScheduledTaskTrigger -AtLogOn -User $user

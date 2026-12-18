@@ -1,11 +1,10 @@
 """Tests for zero.profile.build_user_profile()."""
 import pytest
-from pathlib import Path
 
-VAULT_DIR = Path(r"C:\Users\moze1\.claude\projects\C--Users-moze1\memory")
+from zero.profile import _VAULT_DIR as VAULT_DIR   # discovered under ~/.claude/projects
 
 @pytest.mark.skipif(
-    not VAULT_DIR.exists(),
+    VAULT_DIR is None or not VAULT_DIR.exists(),
     reason="Vault directory absent on this machine — skipping profile test"
 )
 def test_build_user_profile_contains_ahmad():
@@ -16,7 +15,7 @@ def test_build_user_profile_contains_ahmad():
 
 
 @pytest.mark.skipif(
-    not VAULT_DIR.exists(),
+    VAULT_DIR is None or not VAULT_DIR.exists(),
     reason="Vault directory absent on this machine — skipping profile test"
 )
 def test_build_user_profile_is_reasonably_sized():

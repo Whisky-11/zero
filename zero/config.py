@@ -24,7 +24,8 @@ class VoiceCfg: lang_code: str; voice: str; speed: float
 @dataclass
 class BrainCfg:
     model: str; trivial_model: str; user_name: str
-    opus_model: str = "claude-opus-4-8"
+    # Aliases resolve to the newest model of each tier in the Claude Code CLI.
+    opus_model: str = "opus"
     escalate_on: list[str] = field(default_factory=list)
     trivial_on: list[str] = field(default_factory=list)
     trivial_max_words: int = 2
@@ -32,11 +33,17 @@ class BrainCfg:
 class HudCfg:   ws_port: int; http_port: int
 @dataclass
 class GateCfg:  confirm_patterns: list[str]; never_patterns: list[str]
+@dataclass
+class DemoCfg:
+    # Demo mode (for showing Zero to a room): read-only tools, no memory/profile,
+    # wake word required on every turn. Also enabled by `python -m zero --demo`.
+    enabled: bool = False
 
 @dataclass
 class Config:
     wake: WakeCfg; stt: SttCfg; voice: VoiceCfg
     brain: BrainCfg; hud: HudCfg; gate: GateCfg
+    demo: DemoCfg = field(default_factory=DemoCfg)
 
 
 def load_config(path: str = "config.toml") -> Config:
@@ -48,4 +55,5 @@ def load_config(path: str = "config.toml") -> Config:
         brain=BrainCfg(**data["brain"]),
         hud=HudCfg(**data["hud"]),
         gate=GateCfg(**data["gate"]),
+        demo=DemoCfg(**data.get("demo", {})),
     )
