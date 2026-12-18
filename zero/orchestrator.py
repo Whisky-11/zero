@@ -8,12 +8,22 @@ from zero.voice import Voice
 from zero.memory import Store
 from zero.brain import Brain
 from zero.hud import Hud
+from zero.confirm import is_affirmative, contains_phrase
+
+# Hard exit phrases close the conversation window (whole-word match, so
+# "nonstop" or "stopwatch" no longer count as "stop").
+EXIT_PHRASES = ("stop", "go to sleep", "that's all", "don't interfere",
+                "do not interfere", "leave me")
 
 
 class Orchestrator:
-    def __init__(self) -> None:
+    def __init__(self, demo: bool = False) -> None:
         self.cfg = load_config("config.toml")
-        self.hud = Hud(self.cfg.hud.ws_port, self.cfg.hud.http_port); self.hud.start()
+        if demo:
+            self.cfg.demo.enabled = True
+        self.demo = self.cfg.demo.enabled
+        self.hud = Hud(self.cfg.hud.ws_port, self.cfg.hud.http_port, demo=self.demo)
+        self.hud.start()
         self.mic = Mic()
         self.wake = WakeListener(self.cfg.wake.model, self.cfg.wake.threshold)
         self.fb = FrameBuffer(1280)
@@ -33,6 +43,10 @@ class Orchestrator:
         self._barge_stop = threading.Event()
         self._barge_thread = None
 
+    def _log(self, role: str, text: str) -> None:
+        if not self.demo:                   # demo: don't store other people's speech
+            self.store.log_turn(role, text)
+
     def _state(self, status, activity=""):
         self.hud.push_state({"status": status, "activity": activity})
 
@@ -43,8 +57,8 @@ class Orchestrator:
 
     def _confirm_aloud(self, question: str) -> bool:
         self._state("speaking", question); self.voice.speak(question)
-        text = self._listen_once(self._IDLE_CONFIRM).lower()   # silence/timeout -> deny
-        return any(w in text for w in ("yes", "do it", "proceed", "go ahead", "confirm"))
+        text = self._listen_once(self._IDLE_CONFIRM)   # silence/timeout -> deny
+        return is_affirmative(text)       # short, whole-word yes; any negation -> no
 
     def _listen_once(self, max_idle_frames: int = 0) -> str:
         """Capture one utterance. Flushes stale audio first so it hears *fresh*
@@ -115,12 +129,10 @@ class Orchestrator:
             # Hard exit phrases close the conversation window immediately — no brain
             # call, no reply, back to wake-listening. Added 2026-07-11 after Zero kept
             # interfering while Ahmad thought aloud ("stop... don't interfere me again").
-            low = text.lower()
-            if any(p in low for p in ("stop", "go to sleep", "that's all",
-                                      "don't interfere", "do not interfere", "leave me")):
-                self.store.log_turn("user", text)
+            if contains_phrase(text, EXIT_PHRASES):
+                self._log("user", text)
                 break
-            self.store.log_turn("user", text)
+            self._log("user", text)
             self._state("thinking", text)
             self._start_barge_monitor()     # listen for "zero" during thinking + speaking
             try:
@@ -139,7 +151,9 @@ class Orchestrator:
                 self._state("listening")
                 follow = False              # fresh window, as if just woken
                 continue
-            self.store.log_turn("assistant", reply or "")
+            self._log("assistant", reply or "")
+            if self.demo:
+                break                       # demo: wake word required on every turn
             follow = True
         self.mic.flush()            # drop audio captured during the turn
         self._state("idle")

@@ -26,9 +26,11 @@ speed = 1.0
 # to Opus when the request needs deeper reasoning (matched by escalate_on below or
 # an explicit "use opus"); everything else stays on Sonnet. Model is switched per
 # turn on the one warm client via the SDK's set_model — no extra latency.
-model = "claude-sonnet-4-6"
-opus_model = "claude-opus-4-8"
-trivial_model = "claude-haiku-4-5-20251001"
+# Model aliases (sonnet / opus / haiku) are resolved by the Claude Code CLI to the
+# current model of each tier, so they never go stale. Pin a full ID here if needed.
+model = "sonnet"
+opus_model = "opus"
+trivial_model = "haiku"
 # substrings (case-insensitive) in your spoken request that route THIS turn to Opus
 escalate_on = ["use opus", "think hard", "think harder", "deeply", "carefully", "thoroughly", "step by step", "architect", "design the", "debug", "analyze", "review the", "plan the", "figure out why", "complicated", "complex"]
 # trivial tier (Haiku) — ultra-short chit-chat / acks that never need Sonnet.
@@ -43,7 +45,16 @@ ws_port = 8765
 http_port = 9911          # keeps the 911 (Porsche) reference but >1024 so macOS allows a non-root bind. Ports <1024 (e.g. 911) require root on macOS → HUD silently fails to start.
 
 [gate]
+# Built-in policy (zero/gate.py): Bash confirms unless every command is on a small
+# read-only allowlist; secrets, curl|sh, rm -r of / or ~, disk and power commands
+# are refused. The patterns below are an EXTRA layer, matched on whitespace-
+# normalised text (tabs/newlines count as one space).
 # tool_input substrings that force a spoken confirmation
 confirm_patterns = ["rm ", "del ", "rmdir", "git push", "git reset --hard", "shutdown", "Remove-Item", "format ", "DROP TABLE", "kill "]
 # patterns Zero refuses outright, even if asked
 never_patterns = ["rm -rf /", "rm -rf /*", ":(){", "mkfs", "format c:"]
+
+[demo]
+# true = demo mode (same as `python -m zero --demo`): read-only tools (Read, Glob,
+# Grep, WebSearch), no personal profile or memory tools, wake word on every turn.
+enabled = false

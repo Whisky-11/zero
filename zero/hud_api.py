@@ -12,6 +12,7 @@ sandboxed to two roots and to *.md — nothing else is reachable.
 from __future__ import annotations
 import json
 import os
+import re
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler
 
@@ -23,16 +24,59 @@ def _first_dir(*cands):
     return next((p for p in cands if os.path.isdir(p)), cands[0])
 
 
-# Roots differ per machine (Mac vs this Windows box); probe both so the HUD's
-# VAULT view finds the notes wherever the clone runs. Windows first, then macOS.
+def claude_project_slug(path: str) -> str:
+    """Claude Code's per-project folder name: every non-alphanumeric char → '-'.
+    e.g. C:\\Users\\me → C--Users-me ; /Users/me → -Users-me"""
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+# Roots are derived from the home dir (no hard-coded user names). Override with
+# ZERO_MEMORY_DIR / ZERO_VAULT_DIR. Defaults resolve to the same locations the
+# HUD always used: Claude Code's memory/ for the home "project", and the wiki/
+# of the memory vault (Windows layout first, then macOS layout).
 ROOTS = {
-    "memory": _first_dir(
-        os.path.join(HOME, ".claude/projects/C--Users-moze1/memory"),       # Windows
-        os.path.join(HOME, ".claude/projects/-Users-ahmadsharaf/memory")),  # macOS
-    "vault":  _first_dir(
-        os.path.join(HOME, "projects/claude-memory-vault/wiki"),            # Windows
-        os.path.join(HOME, "Desktop/projects/calude code meomry/wiki")),    # macOS
+    "memory": os.environ.get("ZERO_MEMORY_DIR") or os.path.join(
+        HOME, ".claude", "projects", claude_project_slug(HOME), "memory"),
+    "vault": os.environ.get("ZERO_VAULT_DIR") or _first_dir(
+        os.path.join(HOME, "projects", "claude-memory-vault", "wiki"),
+        os.path.join(HOME, "Desktop", "projects", "calude code meomry", "wiki")),
 }
+# Set False (demo mode) to stop the HUD serving private memory/vault files.
+VAULT_ENABLED = True
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def host_allowed(host: str | None, port: int) -> bool:
+    """DNS-rebinding guard: the Host header must name this machine on our port."""
+    if not host:
+        return False
+    host = host.strip().lower()
+    if host.startswith("["):
+        name, _, rest = host.partition("]")
+        name += "]"
+        hport = rest[1:] if rest.startswith(":") else ""
+    else:
+        name, _, hport = host.partition(":")
+    if name not in _LOCAL_HOSTS:
+        return False
+    if hport == "":
+        return port == 80
+    return hport.isdigit() and int(hport) == int(port)
+
+
+def allowed_origins(http_port: int) -> list[str]:
+    return [f"http://127.0.0.1:{http_port}", f"http://localhost:{http_port}"]
+
+
+def origin_allowed(origin: str | None, http_port: int) -> bool:
+    """WebSocket Origin guard. No Origin header = local non-browser client (ok);
+    a browser always sends one, so any other site is refused."""
+    if origin is None:
+        return True
+    return origin.strip().lower() in allowed_origins(http_port)
+
+
 UI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui")
 
 
@@ -150,8 +194,19 @@ class HudApiHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def parse_request(self):  # every method passes through here
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        if not host_allowed(self.headers.get("Host"), port):
+            self.send_error(403, "Forbidden host")
+            return False
+        return True
+
     def do_GET(self):  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/api/vault") and not VAULT_ENABLED:
+            return self._text("vault disabled (demo mode)", 404)
         if parsed.path == "/api/vault":
             return self._json({"files": _list_files()})
         if parsed.path == "/api/vault/file":

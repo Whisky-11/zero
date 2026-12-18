@@ -24,3 +24,6 @@ config.local.toml
 # training workspace + install log (not part of the app)
 wake-training/
 install.log
+
+# generated knowledge-graph output (graphify) — regenerate locally
+graphify-out/

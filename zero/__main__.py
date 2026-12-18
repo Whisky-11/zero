@@ -2,7 +2,7 @@ import sys
 from zero.orchestrator import Orchestrator
 
 def main():
-    orch = Orchestrator()
+    orch = Orchestrator(demo="--demo" in sys.argv)
     if "--text" in sys.argv:        # dev mode: type instead of speak
         while True:
             t = input("you> ").strip()
